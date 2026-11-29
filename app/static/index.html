@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qdrant Help-desk Agent</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">Q</div>
+        <div>
+          <h1>Qdrant Help-desk Agent</h1>
+          <p class="subtitle">Semantic retrieval, bounded query refinement &amp; grounded support answers</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div id="status-pill" class="status-pill status-loading" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="status-text">Checking index status...</span>
+        </div>
+        <button id="clear-btn" type="button" class="btn btn-secondary">Clear conversation</button>
+      </div>
+    </header>
+
+    <div id="error-banner" class="error-banner" role="alert" hidden>
+      <span id="error-text"></span>
+      <button id="dismiss-error-btn" type="button" class="dismiss-btn" aria-label="Dismiss error">&times;</button>
+    </div>
+
+    <main class="chat-stage">
+      <section id="welcome-card" class="welcome-card">
+        <h2>Ask a Customer Support Question</h2>
+        <p>
+          Questions are searched against the indexed Qdrant knowledge base. Weak queries trigger one
+          automatic keyword rewrite; unsupported questions abstain honestly without guessing.
+        </p>
+        <div class="sample-questions">
+          <button type="button" class="sample-btn" data-question="How do I reset my account password?">
+            How do I reset my account password?
+          </button>
+          <button type="button" class="sample-btn" data-question="What is the refund eligibility policy for monthly plans?">
+            What is the refund eligibility policy for monthly plans?
+          </button>
+          <button type="button" class="sample-btn" data-question="Hi there, please can you tell me when shipping happens?">
+            Hi there, please can you tell me when shipping happens?
+          </button>
+          <button type="button" class="sample-btn sample-btn-outscope" data-question="What is the recipe for chocolate lava cake?">
+            Out-of-scope demo: chocolate lava cake recipe
+          </button>
+        </div>
+      </section>
+
+      <div id="messages" class="messages" aria-live="polite"></div>
+    </main>
+
+    <footer class="composer-bar">
+      <form id="chat-form" class="composer-form">
+        <label for="question-input" class="sr-only">Ask a customer support question</label>
+        <textarea
+          id="question-input"
+          rows="1"
+          maxlength="2000"
+          placeholder="Ask about password resets, billing dates, refunds, shipping, or support hours..."
+          required
+        ></textarea>
+        <button id="send-btn" type="submit" class="btn btn-primary">Send</button>
+      </form>
+      <p class="composer-hint">Press Enter to send &middot; Shift+Enter for a new line</p>
+    </footer>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

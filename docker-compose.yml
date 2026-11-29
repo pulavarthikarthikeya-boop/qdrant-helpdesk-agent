@@ -1,0 +1,36 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: qdrant-helpdesk-agent
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_NAME: ${APP_NAME:-qdrant-helpdesk-agent}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      QDRANT_MODE: ${QDRANT_MODE:-local}
+      QDRANT_STORAGE_PATH: /app/storage/qdrant
+      QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-helpdesk_notes}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
+      FASTEMBED_CACHE_DIR: /app/cache/fastembed
+      KNOWLEDGE_BASE_PATH: /app/data/knowledge_base.json
+      RETRIEVAL_TOP_K: ${RETRIEVAL_TOP_K:-5}
+      RETRIEVAL_RELEVANCE_THRESHOLD: ${RETRIEVAL_RELEVANCE_THRESHOLD:-0.70}
+      RETRIEVAL_WEAK_THRESHOLD: ${RETRIEVAL_WEAK_THRESHOLD:-0.58}
+      MAX_RETRIEVAL_ATTEMPTS: ${MAX_RETRIEVAL_ATTEMPTS:-2}
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-false}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-15.0}
+    volumes:
+      - qdrant_data:/app/storage/qdrant
+      - fastembed_cache:/app/cache/fastembed
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:
+  fastembed_cache:

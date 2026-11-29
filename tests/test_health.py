@@ -1,4 +1,4 @@
-"""Tests for FastAPI application initialization and health endpoint."""
+"""Tests for FastAPI application initialization, health, and readiness endpoints."""
 
 import pytest
 from fastapi import FastAPI
@@ -6,15 +6,17 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import app, create_app
+from tests.conftest import FakeEmbeddingService, build_in_memory_qdrant_service, patch_in_memory_backends
+
+
+@pytest.fixture(autouse=True)
+def isolate_backends(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent module-level app lifespan tests from touching disk storage or downloading models."""
+    patch_in_memory_backends(monkeypatch)
 
 
 def test_module_level_app_smoke() -> None:
-    """Smoke-test the module-level ASGI app exposed at app.main:app.
-
-    Note: app.main instantiates `app = create_app()` at import time using the
-    active environment / .env, so assertions here avoid assuming hardcoded
-    default APP_NAME or APP_TITLE values.
-    """
+    """Smoke-test the module-level ASGI app exposed at app.main:app."""
     assert isinstance(app, FastAPI)
     assert isinstance(app.title, str) and app.title.strip()
 
@@ -33,6 +35,8 @@ def test_module_level_app_smoke() -> None:
         openapi_schema = openapi_response.json()
         assert openapi_schema["info"]["title"] == app.title
         assert "/health" in openapi_schema["paths"]
+        assert "/ready" in openapi_schema["paths"]
+        assert "/api/chat" in openapi_schema["paths"]
 
         docs_response = client.get("/docs")
         assert docs_response.status_code == 200
@@ -46,7 +50,11 @@ def test_default_health_and_docs_with_clean_injected_settings(
         monkeypatch.delenv(env_var, raising=False)
 
     clean_settings = Settings(_env_file=None)
-    clean_app = create_app(settings=clean_settings)
+    clean_app = create_app(
+        settings=clean_settings,
+        qdrant_service=build_in_memory_qdrant_service(clean_settings.qdrant_collection_name),
+        embedding_service=FakeEmbeddingService(clean_settings.embedding_model),
+    )
 
     with TestClient(clean_app) as client:
         health_response = client.get("/health")
@@ -76,7 +84,11 @@ def test_health_and_openapi_reflect_custom_injected_settings() -> None:
         app_name="custom-helpdesk-service",
         app_title="Custom Helpdesk Title",
     )
-    custom_app = create_app(settings=custom_settings)
+    custom_app = create_app(
+        settings=custom_settings,
+        qdrant_service=build_in_memory_qdrant_service(custom_settings.qdrant_collection_name),
+        embedding_service=FakeEmbeddingService(custom_settings.embedding_model),
+    )
 
     with TestClient(custom_app) as client:
         health_response = client.get("/health")
