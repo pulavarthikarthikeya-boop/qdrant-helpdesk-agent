@@ -1,0 +1,28 @@
+# Python virtual environments
+.venv/
+venv/
+ENV/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing & coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Qdrant storage
+.qdrant_storage/
+
+# Environment variables (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# OS & editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

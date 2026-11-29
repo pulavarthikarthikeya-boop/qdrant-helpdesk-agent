@@ -1,0 +1,62 @@
+{
+  "dataset_name": "qdrant-helpdesk-agent-synthetic-kb",
+  "synthetic_notice": "SYNTHETIC DEMONSTRATION DATA ONLY: All records in this file are fictional customer-support notes created for the Qdrant Help-desk Agent hackathon project and do not represent real company policies.",
+  "records": [
+    {
+      "id": "kb-001",
+      "title": "How to Reset Your Account Password",
+      "content": "Synthetic Demo Policy: Customers who cannot sign in can reset their password from the login screen by selecting 'Forgot Password' and entering their registered email address. A single-use reset link is sent within two minutes and expires after 30 minutes. If the email does not arrive, check the spam folder or wait five minutes before requesting another link. Passwords must be at least 12 characters long and include both letters and numbers.",
+      "category": "account_access",
+      "source": "synthetic-demo-kb/account-password-reset"
+    },
+    {
+      "id": "kb-002",
+      "title": "Changing Your Registered Account Email Address",
+      "content": "Synthetic Demo Policy: Signed-in users can update their account email address under Account Settings -> Profile -> Email Address. After entering the new email, the user must confirm the change by entering their current password and clicking the verification link sent to the new address within 24 hours. Until verified, notifications and login continue using the previous email address.",
+      "category": "account_management",
+      "source": "synthetic-demo-kb/account-email-change"
+    },
+    {
+      "id": "kb-003",
+      "title": "Monthly Billing Dates and Invoice Schedule",
+      "content": "Synthetic Demo Policy: Subscriptions renew automatically on the same calendar day each month as the initial signup date. When a signup falls on the 29th, 30th, or 31st and a shorter month has fewer days, billing occurs on the final day of that month. PDF invoices are generated within one hour of each successful charge and can be downloaded from Billing -> Invoice History.",
+      "category": "billing",
+      "source": "synthetic-demo-kb/billing-cycle-dates"
+    },
+    {
+      "id": "kb-004",
+      "title": "Refund Eligibility and Processing Procedures",
+      "content": "Synthetic Demo Policy: Monthly plans are eligible for a full refund within 14 calendar days of the initial charge or within 7 days of an unintended renewal if no significant usage occurred. Physical merchandise can be returned within 30 days in unused condition using the prepaid return label in the Order Portal. Approved refunds are issued back to the original payment method and typically appear on bank statements within 5 to 7 business days.",
+      "category": "billing",
+      "source": "synthetic-demo-kb/refund-policy"
+    },
+    {
+      "id": "kb-005",
+      "title": "Shipping Options, Dispatch Times, and Tracking",
+      "content": "Synthetic Demo Policy: In-stock orders placed before 2:00 PM local warehouse time on business days ship the same day. Standard ground shipping delivers in 3 to 5 business days, while expedited air shipping delivers in 1 to 2 business days. A tracking link is emailed as soon as the carrier scans the package; tracking updates may take up to 12 hours to appear.",
+      "category": "orders_shipping",
+      "source": "synthetic-demo-kb/shipping-timelines"
+    },
+    {
+      "id": "kb-006",
+      "title": "Contacting Customer Support and Escalation Hours",
+      "content": "Synthetic Demo Policy: Customer support operates Monday through Friday from 8:00 AM to 8:00 PM UTC via live chat in the Help Center and by email at support@example-demo.invalid. Urgent billing or account-lockout tickets submitted over the weekend are triaged by an on-call team within 4 hours, while standard inquiries receive a first response within 1 business day.",
+      "category": "support",
+      "source": "synthetic-demo-kb/contact-support"
+    },
+    {
+      "id": "kb-007",
+      "title": "Recovering Access When Two-Factor Authentication Fails",
+      "content": "Synthetic Demo Policy: If a customer loses access to their authenticator app, they can sign in using one of the eight single-use recovery codes generated during two-factor setup. When no recovery codes are available, the customer must submit an identity verification request through the Account Recovery form, and support reviews lockout requests within 24 hours after confirming recent account details.",
+      "category": "account_access",
+      "source": "synthetic-demo-kb/two-factor-recovery"
+    },
+    {
+      "id": "kb-008",
+      "title": "Canceling or Downgrading a Subscription Plan",
+      "content": "Synthetic Demo Policy: Customers can cancel or downgrade their plan at any time from Billing -> Manage Subscription. Plan downgrades and cancellations take effect at the end of the current paid billing cycle so access remains uninterrupted until renewal would have occurred. Deleting an account separately removes stored profile data after a 14-day grace period.",
+      "category": "billing",
+      "source": "synthetic-demo-kb/subscription-cancellation"
+    }
+  ]
+}
