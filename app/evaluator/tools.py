@@ -21,6 +21,7 @@ _TOOL_QDRANT_LOCK = Lock()
 _DEFAULT_TOOL_QDRANT: QdrantService | None = None
 
 _HEADING_SPLIT_RE = re.compile(r"(?m)^(?=#{1,3}\s+)")
+_ID_LINE_RE = re.compile(r"^\s*\[?([A-Za-z][A-Za-z0-9_-]{0,15})\]?\s*:\s+(.+)$")
 
 
 def get_shared_embedding_service(settings: Settings | None = None) -> EmbeddingService:
@@ -72,7 +73,7 @@ def _record_from_dict(item: dict[str, Any], index: int) -> KnowledgeRecord | Non
     record_id = str(item.get("id") or f"eval-note-{index:03d}").strip()
     title = str(item.get("title") or _summarize_title(content, index)).strip()
     category = str(item.get("category") or "support_note").strip()
-    source = str(item.get("source") or f"evaluator-notes/{record_id}").strip()
+    source = str(item.get("source") or record_id).strip()
     return KnowledgeRecord(
         id=record_id,
         title=title,
@@ -80,6 +81,43 @@ def _record_from_dict(item: dict[str, Any], index: int) -> KnowledgeRecord | Non
         category=category,
         source=source,
     )
+
+
+def _parse_id_prefixed_lines(raw_text: str) -> list[KnowledgeRecord]:
+    """Split multi-line notes prefixed with doc IDs such as 'd1: ...' into separate records."""
+    lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+    matched_count = sum(1 for line in lines if _ID_LINE_RE.match(line))
+    if matched_count < 2:
+        return []
+
+    grouped: list[tuple[str, list[str]]] = []
+    for line in lines:
+        match = _ID_LINE_RE.match(line)
+        if match:
+            doc_id = match.group(1).strip()
+            body = match.group(2).strip()
+            grouped.append((doc_id, [body] if body else []))
+        elif grouped:
+            grouped[-1][1].append(line)
+
+    records: list[KnowledgeRecord] = []
+    seen_ids: set[str] = set()
+    for idx, (doc_id, parts) in enumerate(grouped, start=1):
+        content = " ".join(parts).strip()
+        if not content:
+            continue
+        unique_id = doc_id if doc_id not in seen_ids else f"{doc_id}-{idx}"
+        seen_ids.add(unique_id)
+        records.append(
+            KnowledgeRecord(
+                id=unique_id,
+                title=doc_id,
+                content=content,
+                category="support_note",
+                source=doc_id,
+            )
+        )
+    return records
 
 
 def parse_notes_to_records(notes: str | list[Any]) -> list[KnowledgeRecord]:
@@ -93,13 +131,14 @@ def parse_notes_to_records(notes: str | list[Any]) -> list[KnowledgeRecord]:
                     records.append(rec)
             elif isinstance(item, str) and item.strip():
                 cleaned = item.strip()
+                title = _summarize_title(cleaned, idx)
                 records.append(
                     KnowledgeRecord(
                         id=f"eval-note-{idx:03d}",
-                        title=_summarize_title(cleaned, idx),
+                        title=title,
                         content=cleaned,
                         category="support_note",
-                        source=f"evaluator-notes/note-{idx}",
+                        source=title,
                     )
                 )
         return records
@@ -133,29 +172,36 @@ def parse_notes_to_records(notes: str | list[Any]) -> list[KnowledgeRecord]:
             content = body or heading
             if not content:
                 continue
+            title = heading or _summarize_title(content, idx)
             md_records.append(
                 KnowledgeRecord(
                     id=f"eval-note-{idx:03d}",
-                    title=heading or _summarize_title(content, idx),
+                    title=title,
                     content=content,
                     category="support_note",
-                    source=f"evaluator-notes/note-{idx}",
+                    source=title,
                 )
             )
         if md_records:
             return md_records
 
-    # 3. Split multi-paragraph notes separated by blank lines; keep single blocks intact.
+    # 3. Support line-delimited notes with explicit doc IDs (e.g., "d1: ...\nd2: ...").
+    id_records = _parse_id_prefixed_lines(raw_text)
+    if id_records:
+        return id_records
+
+    # 4. Split multi-paragraph notes separated by blank lines; keep single blocks intact.
     paragraphs = [part.strip() for part in re.split(r"\n\s*\n+", raw_text) if part.strip()]
     para_records: list[KnowledgeRecord] = []
     for idx, para in enumerate(paragraphs, start=1):
+        title = _summarize_title(para, idx)
         para_records.append(
             KnowledgeRecord(
                 id=f"eval-note-{idx:03d}",
-                title=_summarize_title(para, idx),
+                title=title,
                 content=para,
                 category="support_note",
-                source=f"evaluator-notes/note-{idx}",
+                source=title,
             )
         )
     return para_records
@@ -191,12 +237,10 @@ def qdrant_upsert(
             chunk_overlap=active_settings.chunk_overlap,
         )
         for chunk_idx, piece in enumerate(chunks):
-            searchable = (
-                f"Title: {record.title}\n"
-                f"Category: {record.category}\n"
-                f"Source: {record.source}\n\n"
-                f"{piece}"
-            )
+            if record.title and record.title != record.id and not piece.startswith(record.title):
+                searchable = f"{record.title}\n{piece}"
+            else:
+                searchable = piece
             chunk_entries.append((record, chunk_idx, piece, searchable))
 
     vectors = active_embedding.embed_documents([entry[3] for entry in chunk_entries])
@@ -229,6 +273,7 @@ def qdrant_search(
     query: str,
     *,
     limit: int | None = None,
+    score_threshold: float | None = None,
     qdrant_service: QdrantService | None = None,
     embedding_service: EmbeddingService | None = None,
     settings: Settings | None = None,
@@ -251,5 +296,6 @@ def qdrant_search(
     chunks = active_qdrant.search(
         query_vector=query_vector,
         limit=limit or active_settings.retrieval_top_k,
+        score_threshold=score_threshold,
     )
     return [chunk.model_dump() for chunk in chunks]

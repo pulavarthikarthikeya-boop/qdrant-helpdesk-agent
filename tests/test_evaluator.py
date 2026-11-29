@@ -192,7 +192,12 @@ def test_evaluator_agent_abstains_honestly_with_empty_source() -> None:
 
     assert result["status"] == "complete"
     assert result["source"] == ""
-    assert "could not find enough reliable support documentation" in result["answer"].lower()
+    lowered = result["answer"].lower()
+    assert "couldn't find information" in lowered
+    assert "support notes" in lowered
+    assert "knowledge_base.json" not in lowered
+    assert "re-ingestion" not in lowered
+    assert "similarity threshold" not in lowered
     assert result["trajectory"][0]["name"] == "qdrant.upsert"
     assert any(step["name"] == "qdrant.search" for step in result["trajectory"])
 
@@ -267,3 +272,97 @@ def test_evaluator_agent_errors_return_required_empty_fields_and_failed_status()
     assert search_err_res["source"] == ""
     # Upsert succeeded before search failed; failed search must NOT be fabricated.
     assert [step["name"] for step in search_err_res["trajectory"]] == ["qdrant.upsert"]
+
+
+def test_evaluator_splits_id_prefixed_notes_answers_cancellation_and_excludes_unrelated() -> None:
+    """Regression C012: ID-prefixed notes split cleanly, select d2 over shipping/refunds, and focus answer."""
+    notes = (
+        "d1: Free shipping applies to orders above 999 rupees.\n"
+        "d2: Orders can be cancelled until they are shipped, from the My Orders page.\n"
+        "d3: Returns are accepted within 7 days if the item is unused and in its original box.\n"
+        "d4: Delivery takes 3 to 5 working days in metro cities and up to 8 days elsewhere.\n"
+        "d5: We accept UPI, cards and cash on delivery up to 5000 rupees."
+    )
+    records = parse_notes_to_records(notes)
+    assert [rec.id for rec in records] == ["d1", "d2", "d3", "d4", "d5"]
+    assert [rec.source for rec in records] == ["d1", "d2", "d3", "d4", "d5"]
+
+    agent = HelpdeskEvaluatorAgent(
+        settings=Settings(_env_file=None),
+        embedding_service=FakeEmbeddingService(),
+    )
+    result = agent.run(
+        notes=notes,
+        text="Can an order placed by mistake be undone?",
+    )
+
+    assert result["status"] == "complete"
+    assert result["source"] == "d2"
+    assert "Orders can be cancelled until they are shipped" in result["answer"]
+    assert "Free shipping" not in result["answer"]
+    assert "999 rupees" not in result["answer"]
+    assert "partial" not in result["answer"].lower()
+    assert "weak retrieval" not in result["answer"].lower()
+    assert result["trajectory"][0]["name"] == "qdrant.upsert"
+    assert result["trajectory"][0]["records_parsed"] == 5
+    assert result["trajectory"][0]["points_upserted"] == 5
+    assert result["trajectory"][1]["name"] == "qdrant.search"
+
+
+def test_evaluator_upsert_failure_returns_failed_status_and_empty_trace() -> None:
+    """Verify Qdrant upsert failures return empty outputs, failed status, and zero fabricated steps."""
+
+    def failing_upsert_factory(collection_name: str) -> QdrantService:
+        svc = QdrantService(
+            mode="local",
+            collection_name=collection_name,
+            client=QdrantClient(":memory:"),
+        )
+        svc.upsert_points = lambda points: (_ for _ in ()).throw(  # type: ignore[method-assign]
+            RetrievalBackendError("simulated upsert failure")
+        )
+        return svc
+
+    agent = HelpdeskEvaluatorAgent(
+        settings=Settings(_env_file=None),
+        embedding_service=FakeEmbeddingService(),
+        qdrant_service_factory=failing_upsert_factory,
+    )
+    result = agent.run(
+        notes="d1: Orders can be cancelled until shipped.\nd2: Free shipping over 999.",
+        text="Can I cancel an order?",
+    )
+
+    assert result == {
+        "answer": "",
+        "source": "",
+        "status": "failed",
+        "trajectory": [],
+    }
+
+
+def test_evaluator_concise_abstention_on_student_discount() -> None:
+    """Regression C012 FQ-05: abstention is polite, brief, technical-jargon-free, and source=''."""
+    notes = (
+        "d1: Refunds are available within 14 days of purchase on annual plans.\n"
+        "d2: To reset your password, use the Forgot password link on the login page.\n"
+        "d3: Invoices are emailed on the first day of each month.\n"
+        "d4: Support is open Monday to Friday, 9 am to 6 pm IST.\n"
+        "d5: The Starter plan allows up to 5 team members."
+    )
+    agent = HelpdeskEvaluatorAgent(
+        settings=Settings(_env_file=None),
+        embedding_service=FakeEmbeddingService(),
+    )
+
+    result = agent.run(notes=notes, text="Do you offer student discounts?")
+
+    assert result["status"] == "complete"
+    assert result["source"] == ""
+    lowered = result["answer"].lower()
+    assert "student discount" in lowered
+    assert "contact customer support" in lowered
+    for forbidden in ("knowledge_base.json", "re-ingest", "similarity threshold", "starter plan", "refund"):
+        assert forbidden not in lowered
+    assert result["trajectory"][0]["name"] == "qdrant.upsert"
+    assert any(step["name"] == "qdrant.search" for step in result["trajectory"])

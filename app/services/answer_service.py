@@ -143,27 +143,33 @@ class AnswerService:
         self._http_client = http_client
 
     def _build_abstention_answer(self, question: str) -> str:
+        cleaned = question.strip().rstrip("?.!")
+        if cleaned:
+            return (
+                f"I couldn't find information about \"{cleaned}\" in the available support notes. "
+                "Please contact customer support for confirmation."
+            )
         return (
-            f"I could not find enough reliable support documentation in the knowledge base "
-            f"to answer: \"{question}\".\n\n"
-            "What is missing: None of the indexed customer-support notes met the minimum "
-            "similarity threshold for this request.\n\n"
-            "Suggested topics you can ask about: password resets, changing account email, "
-            "two-factor recovery, monthly billing dates, refund procedures, shipping timelines, "
-            "subscription cancellation, or contacting support—or add matching notes to "
-            "`data/knowledge_base.json` and run re-ingestion."
+            "I couldn't find information answering your question in the available support notes. "
+            "Please contact customer support for confirmation."
         )
 
     def _select_sources(
         self,
         chunks: list[RetrievedChunk],
         max_sources: int = 3,
+        max_score_drop: float = 0.035,
     ) -> tuple[list[RetrievedChunk], list[ChatSource]]:
+        eligible = [chunk for chunk in chunks if chunk.score >= self.weak_threshold]
+        if not eligible:
+            return [], []
+
+        top_score = float(eligible[0].score)
         supporting: list[RetrievedChunk] = []
         seen_docs: set[str] = set()
 
-        for chunk in chunks:
-            if chunk.score < self.weak_threshold:
+        for chunk in eligible:
+            if supporting and (top_score - float(chunk.score)) > max_score_drop:
                 continue
             doc_key = chunk.doc_id or chunk.point_id
             if doc_key in seen_docs:
@@ -188,6 +194,15 @@ class AnswerService:
             )
         return supporting, sources
 
+    @staticmethod
+    def _has_descriptive_title(chunk: RetrievedChunk, excerpt: str) -> bool:
+        title = chunk.title.strip()
+        if not title or title == chunk.doc_id:
+            return False
+        if excerpt.lower().startswith(title.lower()):
+            return False
+        return True
+
     def _build_extractive_answer(
         self,
         question: str,
@@ -195,25 +210,34 @@ class AnswerService:
         supporting: list[RetrievedChunk],
     ) -> str:
         query_terms = _extract_query_terms(question)
+
+        if len(supporting) == 1:
+            chunk = supporting[0]
+            excerpt = _select_relevant_sentences(chunk.content, query_terms)
+            if self._has_descriptive_title(chunk, excerpt):
+                answer = f"{chunk.title}: {excerpt} [1]"
+            else:
+                answer = f"{excerpt} [1]"
+            if retrieval_status == "weak":
+                answer = (
+                    f"{answer}\n\n"
+                    "Note: The available support notes may only partially cover your question; "
+                    "please contact customer support if you need additional confirmation."
+                )
+            return answer
+
         lines: list[str] = []
-
-        if retrieval_status == "weak":
-            lines.append(
-                "Partial match (weak retrieval evidence): The retrieved support notes only "
-                "partially match your question, so some specific details you asked about may "
-                "not be covered."
-            )
-        else:
-            lines.append("Based on the retrieved support documentation:")
-
         for idx, chunk in enumerate(supporting, start=1):
             excerpt = _select_relevant_sentences(chunk.content, query_terms)
-            lines.append(f"- {chunk.title} [{idx}]: {excerpt}")
+            if self._has_descriptive_title(chunk, excerpt):
+                lines.append(f"- {chunk.title} [{idx}]: {excerpt}")
+            else:
+                lines.append(f"- {excerpt} [{idx}]")
 
         if retrieval_status == "weak":
             lines.append(
-                "If your question requires details beyond the excerpts above, please contact "
-                "support or add more specific documentation to the knowledge base."
+                "Note: The available support notes may only partially cover your question; "
+                "please contact customer support if you need additional confirmation."
             )
 
         return "\n".join(lines)

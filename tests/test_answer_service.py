@@ -95,7 +95,51 @@ def test_answer_service_abstains_without_calling_ollama() -> None:
     assert response.retrieval_status == "abstained"
     assert response.engine == "abstention"
     assert response.sources == []
-    assert "knowledge_base.json" in response.answer
+    assert "support notes" in response.answer.lower()
+    assert "knowledge_base.json" not in response.answer
+    assert "re-ingestion" not in response.answer.lower()
+    assert "similarity threshold" not in response.answer.lower()
+
+
+def test_answer_service_excludes_unrelated_lower_scoring_chunks() -> None:
+    """Verify secondary chunks outside the score margin are excluded from answers and sources."""
+    retrieval = RetrievalResult(
+        status="grounded",
+        chunks=[
+            _chunk(
+                "d2",
+                "d2",
+                "Orders can be cancelled until they are shipped, from the My Orders page.",
+                0.79,
+            ),
+            _chunk(
+                "d1",
+                "d1",
+                "Free shipping applies to orders above 999 rupees.",
+                0.62,
+            ),
+            _chunk(
+                "d3",
+                "d3",
+                "Returns are accepted within 7 days if the item is unused.",
+                0.60,
+            ),
+        ],
+        retry=RetryInfo(attempted=False, improved=False, attempts=1, initial_top_score=0.79, final_top_score=0.79),
+    )
+
+    service = AnswerService(weak_threshold=0.58, ollama_enabled=False)
+    response = service.generate_answer(
+        question="Can an order placed by mistake be undone?",
+        retrieval=retrieval,
+    )
+
+    assert response.retrieval_status == "grounded"
+    assert [src.doc_id for src in response.sources] == ["d2"]
+    assert "Orders can be cancelled until they are shipped" in response.answer
+    assert "Free shipping" not in response.answer
+    assert "Returns are accepted" not in response.answer
+    assert "weak retrieval evidence" not in response.answer.lower()
 
 
 def test_answer_service_ollama_success_and_failure_fallback() -> None:

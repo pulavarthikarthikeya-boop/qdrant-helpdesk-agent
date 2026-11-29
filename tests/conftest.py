@@ -20,7 +20,20 @@ _TOPIC_CLUSTERS: tuple[frozenset[str], ...] = (
     frozenset({"shipping", "ship", "dispatch", "delivery", "tracking", "carrier", "warehouse"}),
     frozenset({"support", "contact", "hours", "utc", "chat", "weekend", "triage"}),
     frozenset({"two-factor", "authenticator", "recovery", "lockout", "codes"}),
-    frozenset({"cancel", "canceling", "downgrade", "downgrading", "subscription", "deleting"}),
+    frozenset(
+        {
+            "cancel",
+            "canceling",
+            "cancelled",
+            "cancellation",
+            "downgrade",
+            "downgrading",
+            "subscription",
+            "deleting",
+            "undo",
+            "mistake",
+        }
+    ),
 )
 
 _FILLER_NOISE_WORDS: frozenset[str] = frozenset(

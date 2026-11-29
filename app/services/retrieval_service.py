@@ -108,6 +108,19 @@ _CONVERSATIONAL_STOPWORDS: frozenset[str] = frozenset(
 
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.IGNORECASE)
 
+_INTENT_EXPANSIONS: dict[str, tuple[str, ...]] = {
+    "undo": ("cancel", "cancellation"),
+    "mistake": ("cancel",),
+    "reimburse": ("refund",),
+    "reimbursement": ("refund",),
+    "locked": ("password", "reset"),
+    "signin": ("login", "password"),
+    "bill": ("billing", "invoice"),
+    "receipt": ("invoice",),
+    "arrive": ("delivery", "shipping"),
+    "parcel": ("shipping", "delivery"),
+}
+
 
 def simplify_query(query: str) -> str:
     """Deterministically extract core keywords from conversational/noisy user queries."""
@@ -125,6 +138,25 @@ def simplify_query(query: str) -> str:
             keywords.append(token)
 
     return " ".join(keywords)
+
+
+def refine_query(query: str) -> str:
+    """Simplify noisy queries and add concise domain-intent terms for retry search."""
+    simplified = simplify_query(query)
+    if not simplified:
+        return ""
+
+    tokens = simplified.split()
+    seen = set(tokens)
+    for token in list(tokens):
+        for expansion in _INTENT_EXPANSIONS.get(token, ()):
+            if expansion not in seen:
+                seen.add(expansion)
+                tokens.append(expansion)
+                if len(tokens) >= 8:
+                    return " ".join(tokens)
+
+    return " ".join(tokens)
 
 
 def _normalize_tokens(text: str) -> list[str]:
@@ -201,7 +233,7 @@ class RetrievalService:
                 ),
             )
 
-        rewritten = simplify_query(question)
+        rewritten = refine_query(question)
         if not rewritten or _normalize_tokens(rewritten) == _normalize_tokens(question):
             return RetrievalResult(
                 status=status_1,

@@ -83,12 +83,26 @@ class HelpdeskEvaluatorAgent:
         collection_name = f"eval_{uuid4().hex[:12]}"
         qdrant_svc = self._build_run_qdrant_service(collection_name)
         search_attempts = 0
+        primary_threshold = max(
+            active_settings.retrieval_weak_threshold,
+            round(active_settings.retrieval_relevance_threshold - 0.05, 4),
+        )
+        retry_threshold = active_settings.retrieval_weak_threshold
+        retry_limit = 1
 
         def _search_and_trace(search_query: str, limit: int) -> list[RetrievedChunk]:
             nonlocal search_attempts
+            if search_attempts == 0:
+                attempt_threshold = primary_threshold
+                attempt_limit = limit
+            else:
+                attempt_threshold = retry_threshold
+                attempt_limit = retry_limit
+
             raw_hits = qdrant_search(
                 query=search_query,
-                limit=limit,
+                limit=attempt_limit,
+                score_threshold=attempt_threshold,
                 qdrant_service=qdrant_svc,
                 embedding_service=active_embedding,
                 settings=active_settings,
@@ -140,15 +154,12 @@ class HelpdeskEvaluatorAgent:
             if chat_response.retrieval_status == "abstained" or not chat_response.sources:
                 source_text = ""
             else:
-                source_parts = []
+                unique_sources: list[str] = []
                 for src in chat_response.sources:
-                    label = (
-                        src.title
-                        if src.source == src.title
-                        else f"{src.title} ({src.source})"
-                    )
-                    source_parts.append(label)
-                source_text = "; ".join(source_parts)
+                    src_label = src.source.strip()
+                    if src_label and src_label not in unique_sources:
+                        unique_sources.append(src_label)
+                source_text = ", ".join(unique_sources)
 
             return {
                 "answer": chat_response.answer,

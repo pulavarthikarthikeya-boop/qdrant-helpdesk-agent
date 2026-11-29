@@ -128,7 +128,12 @@ class QdrantService:
                 "Failed to store knowledge-base vectors in Qdrant."
             ) from exc
 
-    def search(self, query_vector: list[float], limit: int) -> list[RetrievedChunk]:
+    def search(
+        self,
+        query_vector: list[float],
+        limit: int,
+        score_threshold: float | None = None,
+    ) -> list[RetrievedChunk]:
         """Query Qdrant using query_points and return normalized RetrievedChunk models."""
         client = self._require_client()
         try:
@@ -137,6 +142,7 @@ class QdrantService:
                 query=query_vector,
                 limit=limit,
                 with_payload=True,
+                score_threshold=score_threshold,
             )
         except Exception as exc:
             logger.exception("Qdrant query_points failed on collection '%s'", self.collection_name)

@@ -1,7 +1,7 @@
 """Tests for RetrievalService classification, query rewriting, and bounded retries."""
 
 from app.models.schemas import RetrievedChunk
-from app.services.retrieval_service import RetrievalService, simplify_query
+from app.services.retrieval_service import RetrievalService, refine_query, simplify_query
 from tests.conftest import FakeEmbeddingService
 
 
@@ -118,3 +118,11 @@ def test_retrieval_abstains_when_empty_or_below_weak_threshold() -> None:
     assert result.chunks == []
     assert result.retry.attempts == 2
     assert result.retry.improved is False
+
+
+def test_refine_query_expands_paraphrase_intent_bounded() -> None:
+    """Verify refine_query keeps simplify_query intact and expands paraphrase intent."""
+    assert simplify_query("I ordered by mistake. Can I undo it?") == "ordered mistake undo"
+    refined = refine_query("I ordered by mistake. Can I undo it?")
+    assert "cancel" in refined
+    assert len(refined.split()) <= 8
