@@ -1,0 +1,94 @@
+# HiDevs agent_config.yaml for: Help-desk agent
+# Put this file in the root of your agent project (the folder you run hidevs-eval from).
+# The names on the LEFT come from the problem and must stay as they are.
+# The names on the RIGHT are yours: change them to match your own code.
+# Lines marked CHANGE need your names. Leave an item out if your agent has nowhere to read or write it.
+
+# Your team's problem. Do not change it.
+ps_id: "qdrant-helpdesk-agent"
+
+# CHANGE: how your agent is started. This is a Python class: "<file path with dots>:<ClassName>".
+# For a plain function, use `callable: "file:function"` instead of `class` and `method`.
+entry:
+  type: "python"
+  class: "app.evaluator.helpdesk_agent:HelpdeskEvaluatorAgent"
+  method: "run"
+  # problem input -> the name of your method's parameter
+  arguments:
+    docs.notes: "notes"
+    question.text: "text"
+
+# CHANGE: the request your agent accepts.
+input:
+  schema:
+    type: "object"
+    required:
+      - "notes"
+      - "text"
+    properties:
+      notes:
+        type: "string"
+      text:
+        type: "string"
+  mapping:
+    docs.notes: "notes"
+    question.text: "text"
+
+# CHANGE: the reply your agent returns, and where each problem output sits in it.
+output:
+  schema:
+    type: "object"
+    required:
+      - "status"
+      - "answer"
+      - "source"
+    properties:
+      status:
+        type: "string"
+        enum:
+          - "complete"
+          - "failed"
+      answer:
+        type: "string"
+      source:
+        type: "string"
+  mapping:
+    report.text: "$.answer"
+    answer.source: "$.source"
+    run.status: "$.status"
+  # where your reply lists the tools that ran, as a list of {name: ...}
+  tool_trace: "$.trajectory"
+
+# Only when your words differ from the problem's. run.status must end up as complete or failed.
+normalizers:
+  run.status:
+    type: "enum_map"
+    values:
+      complete: "complete"
+      failed: "failed"
+
+# CHANGE: each tool you really implement. The capability is fixed; the function is yours ("<file path with dots>:<function>").
+# arguments: problem name -> the name of your function's parameter.
+tools:
+  - capability: "qdrant.upsert"
+    function: "app.evaluator.tools:qdrant_upsert"
+    arguments:
+      docs.notes: "notes"
+  - capability: "qdrant.search"
+    function: "app.evaluator.tools:qdrant_search"
+    arguments:
+      question.text: "query"
+
+# List a framework only if your code really imports and calls it.
+requirements:
+  frameworks: []
+  # Describes our optional local Ollama HTTP client (provider="other", no Gemini/LangChain claimed).
+  llm:
+    provider: "other"
+    model: "llama3.2"
+    import: "httpx"
+    call: "app.services.answer_service.call_ollama_generate"
+  vector_store:
+    name: "qdrant"
+    import: "qdrant_client"
+    call: "qdrant_client.QdrantClient.query_points"

@@ -1,5 +1,6 @@
 """Semantic retrieval service with weak-result detection and bounded query retry."""
 
+from collections.abc import Callable
 import re
 from typing import Literal
 
@@ -142,6 +143,7 @@ class RetrievalService:
         relevance_threshold: float = 0.70,
         weak_threshold: float = 0.58,
         max_attempts: int = 2,
+        search_text_fn: Callable[[str, int], list[RetrievedChunk]] | None = None,
     ) -> None:
         if weak_threshold >= relevance_threshold:
             raise ValueError("weak_threshold must be strictly less than relevance_threshold.")
@@ -152,6 +154,7 @@ class RetrievalService:
         self.weak_threshold = weak_threshold
         # Hard cap at 2 total attempts to prevent unbounded retry loops.
         self.max_attempts = min(max(1, max_attempts), 2)
+        self._search_text_fn = search_text_fn
 
     def _classify(
         self,
@@ -171,8 +174,11 @@ class RetrievalService:
         self,
         query_text: str,
     ) -> tuple[list[RetrievedChunk], Literal["grounded", "weak", "abstained"], float | None]:
-        vector = self.embedding_service.embed_query(query_text)
-        chunks = self.qdrant_service.search(query_vector=vector, limit=self.top_k)
+        if self._search_text_fn is not None:
+            chunks = self._search_text_fn(query_text, self.top_k)
+        else:
+            vector = self.embedding_service.embed_query(query_text)
+            chunks = self.qdrant_service.search(query_vector=vector, limit=self.top_k)
         chunks.sort(key=lambda item: item.score, reverse=True)
         status, top_score = self._classify(chunks)
         return chunks, status, top_score

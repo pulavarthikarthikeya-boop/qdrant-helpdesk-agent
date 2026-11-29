@@ -67,6 +67,37 @@ def _extract_query_terms(question: str) -> set[str]:
     }
 
 
+def call_ollama_generate(
+    *,
+    base_url: str,
+    model: str,
+    prompt: str,
+    timeout_seconds: float,
+    http_client: httpx.Client | None = None,
+) -> str:
+    """Send a grounded generation request to a local Ollama server and return response text."""
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+    }
+    url = f"{base_url.rstrip('/')}/api/generate"
+
+    if http_client is not None:
+        response = http_client.post(
+            url,
+            json=payload,
+            timeout=timeout_seconds,
+        )
+    else:
+        with httpx.Client(timeout=timeout_seconds) as client:
+            response = client.post(url, json=payload)
+
+    response.raise_for_status()
+    data = response.json()
+    return str(data.get("response", "")).strip()
+
+
 def _select_relevant_sentences(content: str, query_terms: set[str], limit: int = 2) -> str:
     cleaned = _clean_policy_prefix(content)
     sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(cleaned) if s.strip()]
@@ -225,27 +256,15 @@ class AnswerService:
         supporting: list[RetrievedChunk],
     ) -> str | None:
         prompt = self._build_ollama_prompt(question, retrieval_status, supporting)
-        payload = {
-            "model": self.ollama_model,
-            "prompt": prompt,
-            "stream": False,
-        }
-        url = f"{self.ollama_base_url}/api/generate"
 
         try:
-            if self._http_client is not None:
-                response = self._http_client.post(
-                    url,
-                    json=payload,
-                    timeout=self.ollama_timeout_seconds,
-                )
-            else:
-                with httpx.Client(timeout=self.ollama_timeout_seconds) as client:
-                    response = client.post(url, json=payload)
-
-            response.raise_for_status()
-            data = response.json()
-            text = str(data.get("response", "")).strip()
+            text = call_ollama_generate(
+                base_url=self.ollama_base_url,
+                model=self.ollama_model,
+                prompt=prompt,
+                timeout_seconds=self.ollama_timeout_seconds,
+                http_client=self._http_client,
+            )
             if not text:
                 logger.warning("Ollama returned an empty response; falling back to extractive engine.")
                 return None
